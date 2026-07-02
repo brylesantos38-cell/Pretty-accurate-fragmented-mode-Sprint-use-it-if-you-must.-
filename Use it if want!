@@ -1,0 +1,132 @@
+-- Create the ScreenGui and Sprint Bar
+local player = game.Players.LocalPlayer
+local screenGui = Instance.new("ScreenGui")
+screenGui.IgnoreGuiInset = true
+screenGui.Parent = player.PlayerGui
+
+-- Background (The black outline and empty state)
+local sprintBarBackground = Instance.new("Frame")
+sprintBarBackground.Size = UDim2.new(0.365, 0, 0.02, 0) -- Slightly thinner height to match the image
+sprintBarBackground.Position = UDim2.new(0.285, 0, 0.916, 0)
+sprintBarBackground.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+sprintBarBackground.BorderSizePixel = 2 -- Thinner, cleaner black border
+sprintBarBackground.BorderColor3 = Color3.fromRGB(0, 0, 0)
+sprintBarBackground.Parent = screenGui
+
+-- Bar (The white stamina fill)
+local sprintBar = Instance.new("Frame")
+sprintBar.Size = UDim2.new(1, 0, 1, 0)
+sprintBar.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+sprintBar.BorderSizePixel = 0 -- Set to 0 so it stays flush inside the background border
+sprintBar.Parent = sprintBarBackground
+
+--------------------------------------------------------
+-- DARK SCREEN EFFECT WHEN LOW STAMINA
+--------------------------------------------------------
+
+local darkScreen = Instance.new("Frame")
+darkScreen.Size = UDim2.new(1, 0, 1, 0)
+darkScreen.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
+darkScreen.BackgroundTransparency = 1
+darkScreen.Parent = screenGui
+
+--------------------------------------------------------
+-- STAMINA SYSTEM & BYPASS CONFIG
+--------------------------------------------------------
+
+local hasSprintBypass = false -- Set to false so stamina drains properly. Change to true if you want infinite sprint.
+
+local sprinting = false
+local maxStamina = 100
+local currentStamina = maxStamina
+local staminaRegenRate = 20
+local staminaDrainRate = 18
+local canSprint = true
+
+local sprintSpeed = 20
+local walkSpeed = 15
+
+local humanoid = player.Character:WaitForChild("Humanoid")
+
+local function updateSprintBar()
+	sprintBar.Size = UDim2.new(currentStamina / maxStamina, 0, 1, 0)
+end
+
+local function updateDarkScreen()
+	if currentStamina < 70 then
+		-- Tối dần khi stamina thấp
+		local percent = math.clamp(1 - (currentStamina / 70), 0, 1)
+		darkScreen.BackgroundTransparency = 1 - (percent * 0.4)
+	else
+		darkScreen.BackgroundTransparency = 1
+	end
+end
+
+--------------------------------------------------------
+-- MOBILE SPRINT BUTTON (UPDATED)
+--------------------------------------------------------
+
+local sprintButton = Instance.new("TextButton")
+sprintButton.Size = UDim2.new(0.083, 0, 0.115, 0)
+sprintButton.Position = UDim2.new(0.923, 0, 0.879, 0)
+sprintButton.Text = "" -- Removed the word "Sprint"
+sprintButton.BackgroundColor3 = Color3.fromRGB(255, 255, 255) -- Pure white like the bar
+sprintButton.BackgroundTransparency = 0 -- Fully visible style
+sprintButton.BorderSizePixel = 2
+sprintButton.BorderColor3 = Color3.fromRGB(0, 0, 0)
+sprintButton.Parent = screenGui
+
+--------------------------------------------------------
+-- BUTTON TOGGLE
+--------------------------------------------------------
+
+sprintButton.MouseButton1Click:Connect(function()
+	if (canSprint or hasSprintBypass) and currentStamina > 0 then
+		sprinting = not sprinting
+
+		if sprinting then
+			humanoid.WalkSpeed = sprintSpeed
+		else
+			humanoid.WalkSpeed = walkSpeed
+		end
+	end
+end)
+
+--------------------------------------------------------
+-- HEARTBEAT LOOP
+--------------------------------------------------------
+
+local runService = game:GetService("RunService")
+
+runService.Heartbeat:Connect(function(dt)
+	if sprinting then
+		if hasSprintBypass then
+			-- Bypass active: keep stamina full
+			currentStamina = maxStamina
+		elseif currentStamina > 0 then
+			currentStamina -= staminaDrainRate * dt
+		else
+			sprinting = false
+			canSprint = false  -- không cho sprint nữa
+			humanoid.WalkSpeed = walkSpeed
+
+			pcall(function()
+				require(player.PlayerGui.MainUI.Initiator.Main_Game).caption("You're exhausted", true)
+			end)
+		end
+	else
+		if currentStamina < maxStamina then
+			currentStamina += staminaRegenRate * dt
+		end
+	end
+
+	-- Khi hồi full hoặc có bypass → được sprint lại
+	if currentStamina >= maxStamina or hasSprintBypass then
+		canSprint = true
+	end
+
+	currentStamina = math.clamp(currentStamina, 0, maxStamina)
+
+	updateSprintBar()
+	updateDarkScreen()
+end)
